@@ -260,11 +260,6 @@
         <button class="primary" id="shareAll" hidden>📤 카톡용 전체 모음 공유</button>
         <button class="danger" id="clearAll">보관함 비우기</button>
       </div>
-      <details id="ctaBox" style="margin-top:14px">
-        <summary style="cursor:pointer;font-weight:700">🛒 구매 유도 멘트 (상품 글 아래 따로 보내기)</summary>
-        <p class="hint">상품 글을 올린 뒤 한 줄 더 보내면 클릭이 늘어요. 없는 재고·마감 시간처럼 사실이 아닌 말은 넣지 않았어요.</p>
-        <div id="ctaList"></div>
-      </details>
     </section>
 
     <section class="card">
@@ -550,6 +545,33 @@ function honeyPost(it, s) {
   });
   return text.replace(/\n{3,}/g, "\n\n");
 }
+
+// 🛒 상품별 구매 유도 멘트: 상품 글 아래에 따로 보내는 한마디 (그 상품의 가격·할인·단가·쿠폰으로 만들어요. 없는 재고·마감은 안 써요)
+function josa(word, a, b) {
+  const c = (word || "").trim().slice(-1).charCodeAt(0);
+  if (c >= 0xac00 && c <= 0xd7a3) return word + ((c - 0xac00) % 28 ? a : b);
+  return word + a + "(" + b + ")";
+}
+function ctaList(it) {
+  const short = (it.name || "이 상품").split(/[,(\[]/)[0].trim().slice(0, 25);
+  const d = discountPct(it), u = unitPriceText(it), p = it.price ? won(it.price) : "";
+  const k = hookKind(it).kind;
+  const L = [];
+  if (d > 0 && p) L.push(`평소 ${won(it.orig)} 하던 ${short}\n지금 ${d}% 내려서 ${p}이에요 👀\n가격 바뀌기 전에 확인해보세요!`);
+  if (d >= 30) L.push(`${josa(short, "은", "는")} ${d}%나 빠져서 바로 올려요 🔥\n필요하셨던 분들 지금 챙기세요!`);
+  if (u) L.push(`🧮 ${short}\n${u}꼴이에요\n쟁여두기 좋은 가격이라 장바구니부터 담아두세요 🛒`);
+  if (it.coupon) L.push(`🎟️ ${short}\n${it.coupon}\n결제 전에 할인 적용됐는지 꼭 확인하세요!`);
+  if (!(it.ship > 0) && p) L.push(`🚚 ${short} 무료배송이라\n하나만 담아도 부담 없어요!`);
+  if (k === "life") L.push(`${josa(short, "은", "는")} 어차피 계속 쓰는 생필품이라\n쌀 때 사두면 그만큼 아끼는 거예요 🧻`);
+  if (k === "stock") L.push(`${short}처럼 자주 사는 건\n특가 떴을 때 넉넉히 챙겨두면 든든해요 📦`);
+  if (k === "food" || k === "fruit") L.push(`${short} 드실 분 🙋\n특가 끝나기 전에 링크에서 가격 확인해보세요!`);
+  if ((it.comment || "").trim()) L.push(`💬 ${it.comment.trim()}\n${short} 고민 중이셨다면 지금 확인해보세요!`);
+  L.push(`${short} 찾던 분들 계셨죠? 👀\n특가는 언제 바뀔지 몰라서 보신 김에 확인해보세요!`);
+  L.push(`${short} 당장 안 사도\n장바구니에 담아두면 나중에 가격 보기 편해요 🛒`);
+  L.push(`${short} 구매하신 분들 '샀어요' 한마디 남겨주세요 🙌\n비슷한 딜 더 열심히 찾아올게요!`);
+  return L;
+}
+const ctaFor = (it) => { const L = ctaList(it); return L[Math.abs(it.ctaSeed || 0) % L.length]; };
 
 const HOOK_VER = ["1번 강한 후킹", "2번 공감·상황", "3번 반전·새 각도"];
 function hookKind(it) {
@@ -1019,6 +1041,23 @@ function draw() {
     pre.textContent = render(it, state.style);
     body.append(pre);
     box.append(head, body);
+    if (!it.honey) {
+      const cta = document.createElement("div");
+      cta.style.cssText = "margin-top:8px";
+      const ctaText = ctaFor(it);
+      const cl = document.createElement("div");
+      cl.className = "hint"; cl.textContent = "🛒 구매 유도 멘트 (상품 글 다음에 따로 보내기)";
+      const cp = document.createElement("pre");
+      cp.className = "out"; cp.textContent = ctaText;
+      const cb = document.createElement("div");
+      cb.className = "btns"; cb.style.marginTop = "6px";
+      cb.append(
+        mk("🛒 멘트 복사", () => copy(ctaText)),
+        mk("🎲 다른 멘트", () => { it.ctaSeed = (it.ctaSeed || 0) + 1; save(); draw(); }),
+      );
+      cta.append(cl, cp, cb);
+      box.append(cta);
+    }
     list.append(box);
   });
   document.querySelectorAll("#threadsTabs button").forEach((b) => b.classList.toggle("on", b.dataset.type === state.threadsType));
@@ -2617,38 +2656,6 @@ $("threadsItem").onchange = (e) => { state.threadsKey = e.target.value || null; 
 $("rerollThreads").onclick =() => { state.threadsSeed++; state.threadsPhoto = ""; save(); draw(); };
 document.querySelectorAll("#threadsTabs button").forEach((b) => (b.onclick = () => { state.threadsType = b.dataset.type; state.threadsPhoto = ""; save(); draw(); }));
 $("linkInBody").addEventListener("change", () => { state.settings.linkInBody = $("linkInBody").checked; save(); draw(); });
-// 🛒 구매 유도 멘트: 상품 글 아래에 따로 보내는 한마디 (거짓 재고·마감 표현은 안 써요)
-const CTA = [
-  ["👉 바로 확인 유도", "👆 특가는 언제 바뀔지 몰라서\n보신 김에 바로 확인해보세요!"],
-  ["👉 바로 확인 유도", "링크 눌러서 지금 가격 한 번만 확인해보세요 🙏\n(쿠폰·옵션에 따라 가격이 다를 수 있어요)"],
-  ["💰 이득 강조", "어차피 매일 쓰는 생필품이라\n쌀 때 쟁여두는 게 제일 이득이에요 🧻"],
-  ["💰 이득 강조", "개당 가격으로 따져보면 평소보다 저렴한 편이에요\n자주 쓰는 거라면 이번에 챙겨두세요 🛒"],
-  ["⏰ 가격 변동 안내", "특가는 재고 따라 금방 끝나기도 해요 🥲\n필요하셨던 분들은 놓치지 마세요!"],
-  ["⏰ 가격 변동 안내", "혹시 가격이 벌써 바뀌었다면 아쉽지만\n다음에 더 좋은 딜로 꼭 다시 알려드릴게요 🙏"],
-  ["🛒 장바구니 유도", "당장 안 사도 장바구니에 담아두면\n나중에 가격 확인하기 편해요 🛒"],
-  ["🛒 장바구니 유도", "필요한 거 생각나면 이 딜 다시 찾기 어려우니까\n찜이나 장바구니에 먼저 넣어두세요 📌"],
-  ["💬 참여 유도", "이거 써보신 분 계세요?\n후기 한마디 남겨주시면 다른 분들께 큰 도움 돼요 💬"],
-  ["💬 참여 유도", "구매하신 분들 '샀어요' 한마디 남겨주시면\n비슷한 딜 더 열심히 찾아올게요 🙌"],
-  ["🙏 마무리 인사", "링크로 구매해주시면 방 운영에 작은 도움이 돼요\n늘 감사합니다 🙏"],
-  ["🙏 마무리 인사", "오늘 딜은 여기까지예요!\n필요한 것만 알뜰하게 챙기세요 🧺"],
-];
-(function drawCta() {
-  const box = $("ctaList");
-  let last = "";
-  for (const [group, text] of CTA) {
-    if (group !== last) {
-      const h = document.createElement("label");
-      h.textContent = group; h.style.marginTop = "10px"; box.append(h); last = group;
-    }
-    const row = document.createElement("div");
-    row.style.cssText = "display:flex;gap:8px;align-items:center;margin-top:6px";
-    const pre = document.createElement("pre");
-    pre.className = "out"; pre.style.flex = "1"; pre.textContent = text;
-    const btn = document.createElement("button");
-    btn.textContent = "📋 복사"; btn.onclick = () => copy(text);
-    row.append(pre, btn); box.append(row);
-  }
-})();
 $("clearAll").onclick =() => { if (state.items.length && confirm("보관함을 비울까요?")) { state.items = []; save(); draw(); } };
 document.querySelectorAll("#styleTabs button").forEach((b) => (b.onclick = () => { state.style = b.dataset.style; save(); draw(); }));
 $("link").addEventListener("input", () => { if ($("platform").value === "auto") $("platform").title = PLATFORM_NAME[detectPlatform($("link").value)]; });
