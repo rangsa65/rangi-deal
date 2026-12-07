@@ -552,26 +552,42 @@ function josa(word, a, b) {
   if (c >= 0xac00 && c <= 0xd7a3) return word + ((c - 0xac00) % 28 ? a : b);
   return word + a + "(" + b + ")";
 }
-function ctaList(it) {
-  const short = (it.name || "이 상품").split(/[,(\[]/)[0].trim().slice(0, 25);
-  const d = discountPct(it), u = unitPriceText(it), p = it.price ? won(it.price) : "";
-  const k = hookKind(it).kind;
+// 💬 한마디: 상품 글 다음에 친구한테 말하듯 보내는 짧은 멘트 (리뷰 수·마감처럼 앱이 모르는 건 지어내지 않고, 한마디 칸에 적은 것만 넣어요)
+function ctaFor(it) {
+  const s = Math.abs(it.ctaSeed || 0);
+  const n = it.name || "";
+  const short = n.split(/[,(\[]/)[0].replace(/\s*\d+(\.\d+)?\s*(ml|mL|L|l|kg|g|m|매|롤|개입|입|개|팩|병|봉|박스|구|정)(?![a-zA-Z]).*$/, "").trim().slice(0, 25) || "이 상품";
+  const d = discountPct(it), u = unitPriceText(it), k = hookKind(it);
   const L = [];
-  if (d > 0 && p) L.push(`평소 ${won(it.orig)} 하던 ${short}\n지금 ${d}% 내려서 ${p}이에요 👀\n가격 바뀌기 전에 확인해보세요!`);
-  if (d >= 30) L.push(`${josa(short, "은", "는")} ${d}%나 빠져서 바로 올려요 🔥\n필요하셨던 분들 지금 챙기세요!`);
-  if (u) L.push(`🧮 ${short}\n${u}꼴이에요\n쟁여두기 좋은 가격이라 장바구니부터 담아두세요 🛒`);
-  if (it.coupon) L.push(`🎟️ ${short}\n${it.coupon}\n결제 전에 할인 적용됐는지 꼭 확인하세요!`);
-  if (!(it.ship > 0) && p) L.push(`🚚 ${short} 무료배송이라\n하나만 담아도 부담 없어요!`);
-  if (k === "life") L.push(`${josa(short, "은", "는")} 어차피 계속 쓰는 생필품이라\n쌀 때 사두면 그만큼 아끼는 거예요 🧻`);
-  if (k === "stock") L.push(`${short}처럼 자주 사는 건\n특가 떴을 때 넉넉히 챙겨두면 든든해요 📦`);
-  if (k === "food" || k === "fruit") L.push(`${short} 드실 분 🙋\n특가 끝나기 전에 링크에서 가격 확인해보세요!`);
-  if ((it.comment || "").trim()) L.push(`💬 ${it.comment.trim()}\n${short} 고민 중이셨다면 지금 확인해보세요!`);
-  L.push(`${short} 찾던 분들 계셨죠? 👀\n특가는 언제 바뀔지 몰라서 보신 김에 확인해보세요!`);
-  L.push(`${short} 당장 안 사도\n장바구니에 담아두면 나중에 가격 보기 편해요 🛒`);
-  L.push(`${short} 구매하신 분들 '샀어요' 한마디 남겨주세요 🙌\n비슷한 딜 더 열심히 찾아올게요!`);
-  return L;
+  L.push(pick([`${short} 특가 떴어!🔥`, `${short} 가격 미쳤어!🔥`, `${short} 이 가격 실화?!🔥`, `${short} 지금 특가야!🔥`], s));
+  if (state.style === "urgent") L.push("[곧 종료예정]");
+  else if (d >= 30) L.push(`[평소보다 ${d}% ↓]`);
+  else if (d > 0) L.push(`[${d}% 할인 중]`);
+  L.push("");
+  const set = n.match(/(\d+(?:\.\d+)?\s*(?:ml|mL|L|l|g|kg|매|롤|m|정|구))\s*[xX×*]\s*(\d+)\s*(개|팩|병|봉|입|캔|박스|롤|개입)?/);
+  if (set) L.push(`[${set[1].replace(/\s/g, "")}] x ${set[2]}${set[3] || "개"} 구성이야!`);
+  else if (it.qty) L.push(`[${qtyText(it)}] 구성이야!`);
+  if (u) L.push(pick([`${u}꼴이라 진짜 싸 ㄷㄷ`, `${u}꼴이면 말 다 했지 ㄷㄷ`], s));
+  if (it.orig && d > 0 && !u) L.push(`평소 ${won(it.orig)}이던 게 ${won(it.price)}이야 ㄷㄷ`);
+  if (it.coupon) L.push(`${it.coupon} 꼭 챙겨!`);
+  if ((it.comment || "").trim()) L.push(it.comment.trim());
+  L.push("");
+  const use = {
+    life: ["어차피 매일 쓰는 거라 쟁여두면 든든해!", "집에 떨어지면 제일 아쉬운 거잖아!"],
+    stock: ["냉장고·팬트리에 쟁여두기 딱이지!", "자주 사는 거라 쌀 때 사두면 이득이야!"],
+    food: ["출출할 때 하나씩 꺼내 먹기 딱이지!", "아이들 간식이나 야식으로 딱이지!"],
+    fruit: ["제철일 때 먹어야 제일 맛있지!", "가족들이랑 나눠 먹기 딱이지!"],
+    deal: ["필요했던 사람들 이번이 기회야!", "이 가격이면 하나쯤 사둬도 좋지!"],
+  }[k.kind] || ["필요했던 사람들 이번이 기회야!"];
+  L.push(pick(use, s));
+  const kw = (n.match(LIFE_RE) || n.match(STOCK_RE) || n.match(FOOD_RE) || [])[0] || k.fruit || short;
+  L.push(pick([`${kw} 필요한 사람들은 쌀 때 쟁여두자‼️`, `${kw} 찾던 사람 지금 담아두자‼️`, `${kw} 떨어진 집은 지금이야‼️`], s));
+  return L.join("\n").replace(/\n{3,}/g, "\n\n");
 }
-const ctaFor = (it) => { const L = ctaList(it); return L[Math.abs(it.ctaSeed || 0) % L.length]; };
+const CTA_END = {
+  soldout: ["[종료] 품절 ㅜㅜ\n\n다시 뜨면 바로 알려줄게 👆", "[종료] 품절됐어 ㅜㅜ\n\n놓친 사람들 다음 딜 꼭 잡자 💪"],
+  price: ["[종료] 가격변동 ㅜㅜ\n\n다시 내려가면 바로 알려줄게 👆", "[종료] 가격 올랐어 ㅜㅜ\n\n다음에 더 싸게 뜨면 바로 올릴게 🙏"],
+};
 
 const HOOK_VER = ["1번 강한 후킹", "2번 공감·상황", "3번 반전·새 각도"];
 function hookKind(it) {
@@ -1046,14 +1062,17 @@ function draw() {
       cta.style.cssText = "margin-top:8px";
       const ctaText = ctaFor(it);
       const cl = document.createElement("div");
-      cl.className = "hint"; cl.textContent = "🛒 구매 유도 멘트 (상품 글 다음에 따로 보내기)";
+      cl.className = "hint"; cl.textContent = "💬 한마디 (상품 글 다음에 따로 보내기)";
       const cp = document.createElement("pre");
       cp.className = "out"; cp.textContent = ctaText;
       const cb = document.createElement("div");
       cb.className = "btns"; cb.style.marginTop = "6px";
+      const s0 = Math.abs(it.ctaSeed || 0);
       cb.append(
-        mk("🛒 멘트 복사", () => copy(ctaText)),
-        mk("🎲 다른 멘트", () => { it.ctaSeed = (it.ctaSeed || 0) + 1; save(); draw(); }),
+        mk("💬 한마디 복사", () => copy(ctaText)),
+        mk("🎲 다른 한마디", () => { it.ctaSeed = (it.ctaSeed || 0) + 1; save(); draw(); }),
+        mk("😢 품절 멘트", () => copy(pick(CTA_END.soldout, s0))),
+        mk("📈 가격변동 멘트", () => copy(pick(CTA_END.price, s0))),
       );
       cta.append(cl, cp, cb);
       box.append(cta);
